@@ -1,0 +1,248 @@
+{
+  "name": "N8N Weekly_Sales_Analysis",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        -96
+      ],
+      "id": "259c4f55-3841-40a2-80c5-1c3f532a4c48",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1UY0tbcRo4-Z9waHRhsCVhwQyNmOTZ_I1etF5oBxjeNw",
+          "mode": "list",
+          "cachedResultName": "Weekly_Sales_Region_Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1UY0tbcRo4-Z9waHRhsCVhwQyNmOTZ_I1etF5oBxjeNw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1UY0tbcRo4-Z9waHRhsCVhwQyNmOTZ_I1etF5oBxjeNw/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -160,
+        -96
+      ],
+      "id": "1facb22d-be6d-4bd4-ac10-3e57ad78fbde",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "X0cry3PFYZ0J7flf",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// items from previous node (spreadsheet rows)\nconst rows = items.map(i => i.json);\n\n// helper to parse numbers safely\nconst toNum = v => {\n  if (v === null || v === undefined || v === '') return 0;\n  if (typeof v === 'number') return v;\n  // remove commas and parse\n  const s = String(v).replace(/,/g, '');\n  const n = parseFloat(s);\n  return isNaN(n) ? 0 : n;\n};\n\n// group data by Week, by Region, by Product\nconst groupBy = (arr, key) => arr.reduce((acc, cur) => {\n  const k = cur[key];\n  if (!acc[k]) acc[k] = [];\n  acc[k].push(cur);\n  return acc;\n}, {});\n\n// totals per week\nconst weeks = Object.keys(groupBy(rows, 'Week')).sort();\n\n// produce summary metrics\nconst summary = {};\nfor (const week of weeks) {\n  const weekRows = rows.filter(r => r.Week === week);\n  let totalRevenue = 0;\n  let totalUnits = 0;\n  let totalTarget = 0;\n  const revenueByProduct = {};\n  const revenueByRegion = {};\n  for (const r of weekRows) {\n    const revenue = toNum(r.Revenue);\n    const units = toNum(r.Units_Sold);\n    const target = toNum(r.Target_Revenue);\n    totalRevenue += revenue;\n    totalUnits += units;\n    totalTarget += target;\n    const prod = r.Product || 'Unknown';\n    const reg = r.Region || 'Unknown';\n    revenueByProduct[prod] = (revenueByProduct[prod] || 0) + revenue;\n    revenueByRegion[reg] = (revenueByRegion[reg] || 0) + revenue;\n  }\n\n  // top product and region\n  const topProduct = Object.entries(revenueByProduct).sort((a,b)=>b[1]-a[1])[0] || ['None',0];\n  const topRegion = Object.entries(revenueByRegion).sort((a,b)=>b[1]-a[1])[0] || ['None',0];\n\n  summary[week] = {\n    week,\n    totalRevenue,\n    totalUnits,\n    totalTarget,\n    topProduct: topProduct[0],\n    topProductRevenue: topProduct[1],\n    topRegion: topRegion[0],\n    topRegionRevenue: topRegion[1]\n  };\n}\n\n// compute latest week and previous week growth if available\nconst latestWeek = weeks[weeks.length - 1];\nconst prevWeek = weeks.length > 1 ? weeks[weeks.length - 2] : null;\n\nlet revenueGrowthPercent = null;\nif (prevWeek) {\n  const prev = summary[prevWeek].totalRevenue || 0;\n  const curr = summary[latestWeek].totalRevenue || 0;\n  revenueGrowthPercent = prev === 0 ? null : ((curr - prev) / prev) * 100;\n}\n\n// Prepare a single output item\nreturn [\n  {\n    json: {\n      weeks,\n      summary,\n      latestWeek,\n      prevWeek,\n      revenueGrowthPercent: revenueGrowthPercent === null ? null : Number(revenueGrowthPercent.toFixed(2))\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        -96
+      ],
+      "id": "0d195e9a-7b77-4f2d-900c-36bcc8edbfc3",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1966f67-8baa-4314-b5dc-8e260791394d",
+              "name": "report_week",
+              "value": "={{$json[\"latestWeek\"]}}\n",
+              "type": "string"
+            },
+            {
+              "id": "9779fec4-2a3b-472e-be94-7b2cdfb99582",
+              "name": "total_revenue",
+              "value": "={{$json[\"summary\"][$json[\"latestWeek\"]].totalRevenue}}\n",
+              "type": "number"
+            },
+            {
+              "id": "976ff0c0-4f7a-485c-b653-a888eb516124",
+              "name": "total_units",
+              "value": "={{$json[\"summary\"][$json[\"latestWeek\"]].totalUnits}}\n",
+              "type": "number"
+            },
+            {
+              "id": "e043f815-685c-44a2-bdc4-6f846a104cff",
+              "name": "target_revenue",
+              "value": "={{$json[\"summary\"][$json[\"latestWeek\"]].totalTarget}}\n",
+              "type": "number"
+            },
+            {
+              "id": "e3a63818-f6f4-4d64-85a4-c892e194f61f",
+              "name": "top_product",
+              "value": "={{$json[\"summary\"][$json[\"latestWeek\"]].topProduct}}\n",
+              "type": "string"
+            },
+            {
+              "id": "379488a5-95e2-4b87-8373-c86f99c65eb4",
+              "name": "top_region",
+              "value": "={{$json[\"summary\"][$json[\"latestWeek\"]].topRegion}}\n",
+              "type": "string"
+            },
+            {
+              "id": "579aab6c-42c3-46a6-9d23-9fe154d211c7",
+              "name": "revenue_growth_pct",
+              "value": "={{ $json[\"revenueGrowthPercent\"] === null ? \"N/A\" : $json[\"revenueGrowthPercent\"] + \"%\" }}\n",
+              "type": "string"
+            },
+            {
+              "id": "18a88f09-4d1f-4feb-937b-b954305dc455",
+              "name": "summary_text",
+              "value": "=Week: {{$json[\"latestWeek\"]}}\n\nTotal Revenue: ₹{{$json[\"summary\"][$json[\"latestWeek\"]].totalRevenue}}\nTotal Units Sold: {{$json[\"summary\"][$json[\"latestWeek\"]].totalUnits}}\nTarget Revenue: ₹{{$json[\"summary\"][$json[\"latestWeek\"]].totalTarget}}\n\nTop Product: {{$json[\"summary\"][$json[\"latestWeek\"]].topProduct}} (₹{{$json[\"summary\"][$json[\"latestWeek\"]].topProductRevenue}})\nTop Region: {{$json[\"summary\"][$json[\"latestWeek\"]].topRegion}} (₹{{$json[\"summary\"][$json[\"latestWeek\"]].topRegionRevenue}})\n\nRevenue Growth vs Prev Week: {{ $json[\"revenueGrowthPercent\"] === null ? \"N/A\" : $json[\"revenueGrowthPercent\"] + \"%\" }}\n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        -96
+      ],
+      "id": "984f8fe5-30b2-44af-b730-28baa0eb4465",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d5d80aef-381a-44d8-bdbd-5a50eac7760f",
+              "name": "html",
+              "value": "=<html>\n<head>\n  <style>\n    body { font-family: Arial, sans-serif; color: #222; line-height: 1.4; padding: 18px;}\n    h1 { color: #0B5FFF; }\n    table { border-collapse: collapse; width: 100%; margin-top: 10px;}\n    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }\n    th { background: #f6f8fb; }\n    .small { font-size: 13px; color: #666; }\n  </style>\n</head>\n<body>\n  <h1>Weekly Sales Report — {{$json[\"report_week\"]}}</h1>\n  <p class=\"small\">Automatically generated by the Sales Automation Workflow.</p>\n\n  <table>\n    <tr><th>Metric</th><th>Value</th></tr>\n    <tr><td>Total Revenue</td><td>₹{{$json[\"total_revenue\"]}}</td></tr>\n    <tr><td>Total Units Sold</td><td>{{$json[\"total_units\"]}}</td></tr>\n    <tr><td>Target Revenue</td><td>₹{{$json[\"target_revenue\"]}}</td></tr>\n    <tr><td>Top Product</td><td>{{$json[\"top_product\"]}}</td></tr>\n    <tr><td>Top Region</td><td>{{$json[\"top_region\"]}}</td></tr>\n    <tr><td>Revenue Growth (vs prev week)</td><td>{{$json[\"revenue_growth_pct\"]}}</td></tr>\n  </table>\n\n  <h3>Quick Summary</h3>\n  <p>{{$json[\"summary_text\"].replace(/\\n/g, '<br/>')}}</p>\n\n  <p class=\"small\">If you want more details, check the attached Excel or the Summary sheet in Google Sheets.</p>\n</body>\n</html>\n",
+              "type": "string"
+            },
+            {
+              "id": "30392a7d-34f3-4d47-afc1-0d2b95c36020",
+              "name": "report_week",
+              "value": "=2025-W42\n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        416,
+        -96
+      ],
+      "id": "0c6ac911-ff5c-4b63-93d1-08a2cb1e1bb0",
+      "name": "Email HTML"
+    },
+    {
+      "parameters": {
+        "sendTo": "jaiswalpushkar5@gmail.com",
+        "subject": "=Weekly Sales Report — {{$json[\"report_week\"]}}\n",
+        "message": "=Hi Team,<br><br>\nPlease find below the <b>Weekly Sales Summary</b> along with key performance charts for quick insights:<br><br>\n<h3>📊 Weekly Sales Summary</h3>\n<p>{{ $json.html }}</p>\n\nBest regards,<br>\n<b>Pushkar Jaiswal</b><br>\n\n\n\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        576,
+        -96
+      ],
+      "id": "5e1858eb-8b9b-4809-8004-c47180c83bbc",
+      "name": "Send a message",
+      "webhookId": "351b8da0-3a93-4ab8-84d8-a3ba982882e8",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "O1OiMOHvFfHH6qL2",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Email HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email HTML": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "74326be5-c3f5-4aa6-b590-6fc5b68e0043",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "18879aaecf921fa842c506eb13e5d760aad8b8779799e52d2e4a7f75c573272f"
+  },
+  "id": "H9Cttvcw5hAzf0BQ",
+  "tags": []
+}
